@@ -15271,36 +15271,6 @@ function factoryReset() {
   applySettings(); startSetup();
 }
 
-/* ===== installer: put Thing OS on this device ===== */
-let installPrompt = null;
-addEventListener('beforeinstallprompt', e => { e.preventDefault(); installPrompt = e; });
-addEventListener('appinstalled', () => { installPrompt = null; toast('Thing OS installed'); });
-registerApp({
-  id: 'installer', name: 'Install Thing', icon: 'ext', color: '#16a34a', width: 560, height: 460, single: true, unpinned: true,
-  open(win) {
-    const note = el('p', { textContent: '' });
-    const say = t => { note.textContent = t; };
-    const installed = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
-    const install = el('button', { type: 'button', className: 'btn on', textContent: 'Install as app', onclick: async () => {
-      if (installed()) return say('Thing OS is already running as an app.');
-      if (installPrompt) { const p = installPrompt; installPrompt = null; p.prompt(); const r = await p.userChoice; return say(r.outcome === 'accepted' ? 'Installing...' : 'Install cancelled.'); }
-      if (!/^https?:$/.test(location.protocol)) return say('Installing as an app only works from your hosted https site, not from a file or about:blank. You can download a copy instead.');
-      say('The browser has not offered an install. In Chrome or Edge use the install icon in the address bar. On iPhone or iPad use Share, then Add to Home Screen.');
-    } });
-    const download = el('button', { type: 'button', className: 'btn', textContent: 'Download offline copy', onclick: () => {
-      const url = URL.createObjectURL(new Blob([SOURCE], { type: 'text/html' }));
-      const a = el('a', { href: url, download: 'thing-os.html' });
-      document.body.append(a); a.click(); a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 10000);
-      say('Saved thing-os.html. Open it from your downloads. Your files are not included: use a backup for those.');
-    } });
-    win.body.append(el('div', { className: 'setpage' },
-      el('h2', { textContent: 'Install Thing OS' }),
-      el('p', { textContent: 'Add it to this device as an app, or save the whole OS as one file.' }),
-      el('div', { className: 'trayrow' }, install, download), note));
-  }
-});
-
 /* ===== updates from GitHub ===== */
 const UPD_DEFAULT = 'https://raw.githubusercontent.com/Cosmikrose/thingupd/main/thing-os.html';
 const lsGet = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
