@@ -339,7 +339,7 @@ dialog .trayrow .btn{flex:0}
 #toast:not(.show){transform:translateX(-50%) translateY(10px)}
 body.still *,body.still *::after,body.still *::before{animation:none!important;transition:none!important}
 .btn.danger{background:#be123c;border-color:#be123c;color:#fff}
-@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+
 </style>
 </head>
 <body data-theme="obsidian">
@@ -13098,7 +13098,7 @@ function drag(handle, node, move, drop) {
     events.forEach(n => window.addEventListener(n, done));
   });
 }
-const moving = () => settings.motion && !matchMedia('(prefers-reduced-motion: reduce)').matches;
+const moving = () => settings.motion;
 const EASE = 'cubic-bezier(0.22, 1, 0.36, 1)';
 /* Thing's "quick blur" switch */
 function reveal(node) {
@@ -14813,7 +14813,7 @@ registerApp({
           cards(item('Erase everything', 'Starts Thing OS over from setup', danger('Erase', 'all')))
         ];
       },
-      About: () => [cards(item(OS_NAME, 'Version 0.66. One HTML file.'), item('Welcome guide', 'A short tour of the desktop, apps and tips', textBtn('Open', () => openApp('welcome'))), item('Thing Browser', 'Version 2.31. Its settings and data are stored separately and are not encrypted.'))]
+      About: () => [cards(item(OS_NAME, 'One HTML file.'), updateStatus(), item('Welcome guide', 'A short tour of the desktop, apps and tips', textBtn('Open', () => openApp('welcome'))), item('Thing Browser', 'Its settings and data are stored separately and are not encrypted.'))]
     };
     function render() {
       if (!pages[tab]) tab = 'Account';
@@ -15317,31 +15317,49 @@ function updateError(msg) {
   document.body.append(box);
 }
 async function checkUpdate(button) {
-  const url = lsGet('thing_upd_url') || UPD_DEFAULT;
   button.disabled = true; button.textContent = 'Checking...';
   try {
-    const r = await fetch(url, { cache: 'no-cache' });
-    if (!r.ok) throw new Error('the server answered ' + r.status);
-    const text = await r.text();
-    if (!text.includes('id="thingSrc"')) throw new Error('that file is not Thing OS');
+    const n = await fetchLatest();
     lsSet('thing_upd_error', null);
-    if (!/^https?:$/.test(location.protocol)) {
-      /* a file or about:blank copy cannot replace itself */
-      if (location.protocol === 'about:') toast('Reopen your Thing site to update');
-      else {
-        const link = URL.createObjectURL(new Blob([text], { type: 'text/html' }));
-        const a = el('a', { href: link, download: 'thing-os.html' });
-        document.body.append(a); a.click(); a.remove();
-        toast('Downloaded the latest thing-os.html');
-      }
+    if (n.same) toast('Thing OS is up to date');
+    else if (location.protocol === 'about:') toast('Reopen your Thing site to update');
+    else if (location.protocol === 'file:') {
+      const link = URL.createObjectURL(new Blob([n.text], { type: 'text/html' }));
+      const a = el('a', { href: link, download: 'thing-os.html' });
+      document.body.append(a); a.click(); a.remove();
+      toast('Downloaded the new thing-os.html. Open that file.');
     } else {
       const cache = await caches.open('thing-copy');
-      const saved = await cache.match(url);
-      if (saved && await saved.text() === text) toast('Thing OS is up to date');
-      else { await cache.put(url, new Response(text)); toast('Update found. Reloading...'); setTimeout(() => location.reload(), 1200); }
+      await cache.put(n.url, new Response(n.text));
+      toast('Update found. Reloading...'); setTimeout(() => location.reload(), 1200);
     }
   } catch (e) { updateError('Could not reach the update site: ' + e.message); }
   button.disabled = false; button.textContent = 'Update now';
+}
+/* The code of a copy of Thing OS: its main script, browser and styles. The host site swaps in your
+   engine address as it loads, so that is put back before comparing. */
+function signature(doc) {
+  const app = doc.getElementById('thingSrc').textContent;
+  const main = [...doc.scripts].map(x => x.textContent).find(t => t.includes('function signature(doc)')) || '';
+  const all = [doc.querySelector('style').textContent, app, main].join('\n');
+  const engine = (/SCRAMJET_DEFAULTS = \{ url: '([^']+)'/.exec(app) || [])[1];
+  return (engine ? all.split(engine).join('ENGINE') : all).replace(/\r\n?/g, '\n');
+}
+const RUNNING = signature(document);
+async function fetchLatest() {
+  const url = lsGet('thing_upd_url') || UPD_DEFAULT;
+  const r = await fetch(url, { cache: 'no-cache' });
+  if (!r.ok) throw new Error('the server answered ' + r.status);
+  const text = await r.text();
+  const doc = new DOMParser().parseFromString(text, 'text/html');
+  if (!doc.getElementById('thingSrc')) throw new Error('that file is not Thing OS');
+  return { url, text, same: signature(doc) === RUNNING };
+}
+function updateStatus() {
+  const row = item('Updates', 'Checking...');
+  const show = t => { row.querySelector('small').textContent = t; };
+  fetchLatest().then(n => show(n.same ? 'Latest version' : 'Update available. Go to System and press Update now.'), () => show('Could not check for updates'));
+  return row;
 }
 if (lsGet('thing_upd_error')) updateError(lsGet('thing_upd_error'));
 
